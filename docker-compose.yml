@@ -1,0 +1,87 @@
+version: "3.9"
+
+# ============================================================
+# VoiceAdmin - Docker Compose
+# Voice-Controlled Server Administration Platform
+#
+# Usage:
+#   cp .env.example .env
+#   # Edit .env with your settings
+#   docker compose up -d
+#
+# YunoHost / Reverse Proxy:
+#   Point your proxy to http://localhost:3001
+# ============================================================
+
+services:
+  # ── Web + API Server ─────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voiceadmin-app
+    restart: unless-stopped
+    ports:
+      - "3001:3001"       # API + Web UI
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: ${DATABASE_URL:-postgresql://voiceadmin:${POSTGRES_PASSWORD}@db:5432/voiceadmin}
+      SESSION_SECRET: ${SESSION_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - app_logs:/app/logs
+    networks:
+      - voiceadmin-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/api/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── PostgreSQL Database ───────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: voiceadmin-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: voiceadmin
+      POSTGRES_USER: voiceadmin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - voiceadmin-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voiceadmin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Asterisk (optional — only if not running natively) ────
+  # Uncomment if you want Asterisk in Docker (not recommended
+  # if you already have a native Asterisk installation).
+  #
+  # asterisk:
+  #   image: andrius/asterisk:latest
+  #   container_name: voiceadmin-asterisk
+  #   restart: unless-stopped
+  #   network_mode: host   # Required for SIP/RTP
+  #   volumes:
+  #     - ./asterisk/extensions.conf:/etc/asterisk/extensions.conf:ro
+  #     - ./asterisk/agi-scripts:/var/lib/asterisk/agi-bin:ro
+  #     - asterisk_sounds:/var/lib/asterisk/sounds
+  #   environment:
+  #     VOICEADMIN_API_URL: http://localhost:3001/api
+
+volumes:
+  postgres_data:
+    driver: local
+  app_logs:
+    driver: local
+
+networks:
+  voiceadmin-net:
+    driver: bridge

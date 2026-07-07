@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "VoiceAdmin – Server Administration Panel"
+version = "1.0.0"
+id = "artifacts/admin-ui"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20787
+
+[services.development]
+run = "pnpm --filter @workspace/admin-ui run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/admin-ui", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/admin-ui/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20787"
+BASE_PATH = "/"

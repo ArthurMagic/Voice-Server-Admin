@@ -1,0 +1,1 @@
+- [VoiceAdmin architecture](voiceadmin-arch.md) — full-stack voice-admin platform: api-server + admin-ui + Asterisk AGI + Whisper STT

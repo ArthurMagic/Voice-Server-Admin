@@ -3,13 +3,21 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: VoiceAdmin – Voice-Controlled Server Administration Platform API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: stats
+    description: Dashboard statistics
+  - name: users
+    description: User management
+  - name: protocols
+    description: Protocol management
+  - name: logs
+    description: Call log management
 paths:
   /healthz:
     get:
@@ -24,6 +32,309 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /stats:
+    get:
+      operationId: getStats
+      tags: [stats]
+      summary: Get dashboard statistics
+      description: Returns aggregate statistics for the dashboard
+      responses:
+        "200":
+          description: Dashboard statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserInput"
+      responses:
+        "201":
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get a user by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateUser
+      tags: [users]
+      summary: Update a user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete a user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: User deleted
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /protocols:
+    get:
+      operationId: listProtocols
+      tags: [protocols]
+      summary: List all protocols
+      responses:
+        "200":
+          description: List of protocols
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Protocol"
+    post:
+      operationId: createProtocol
+      tags: [protocols]
+      summary: Create a new protocol
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtocolInput"
+      responses:
+        "201":
+          description: Created protocol
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /protocols/{id}:
+    get:
+      operationId: getProtocol
+      tags: [protocols]
+      summary: Get a protocol by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Protocol
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+        "404":
+          description: Protocol not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateProtocol
+      tags: [protocols]
+      summary: Update a protocol
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtocolUpdate"
+      responses:
+        "200":
+          description: Updated protocol
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+        "404":
+          description: Protocol not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteProtocol
+      tags: [protocols]
+      summary: Delete a protocol
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Protocol deleted
+        "404":
+          description: Protocol not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /logs:
+    get:
+      operationId: listLogs
+      tags: [logs]
+      summary: List call logs
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of call logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogList"
+    post:
+      operationId: createLog
+      tags: [logs]
+      summary: Create a call log entry (used by AGI scripts)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogInput"
+      responses:
+        "201":
+          description: Created log entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Log"
+
+  /logs/{id}:
+    get:
+      operationId: getLog
+      tags: [logs]
+      summary: Get a log entry by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Log entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Log"
+        "404":
+          description: Log not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +345,275 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    Stats:
+      type: object
+      properties:
+        totalUsers:
+          type: integer
+        activeUsers:
+          type: integer
+        totalProtocols:
+          type: integer
+        activeProtocols:
+          type: integer
+        totalCalls:
+          type: integer
+        callsToday:
+          type: integer
+        successfulCallsToday:
+          type: integer
+        failedCallsToday:
+          type: integer
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/Log"
+        protocolsByRole:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoleCount"
+      required:
+        - totalUsers
+        - activeUsers
+        - totalProtocols
+        - activeProtocols
+        - totalCalls
+        - callsToday
+        - successfulCallsToday
+        - failedCallsToday
+        - recentActivity
+        - protocolsByRole
+
+    RoleCount:
+      type: object
+      properties:
+        role:
+          type: string
+        count:
+          type: integer
+      required:
+        - role
+        - count
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        spokenUserId:
+          type: string
+        role:
+          type: string
+          enum: [admin, support, user]
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - username
+        - spokenUserId
+        - role
+        - active
+        - createdAt
+
+    UserInput:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+        spokenUserId:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 6
+        role:
+          type: string
+          enum: [admin, support, user]
+        active:
+          type: boolean
+      required:
+        - username
+        - spokenUserId
+        - password
+        - role
+
+    UserUpdate:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+        spokenUserId:
+          type: string
+          minLength: 1
+        password:
+          type: ["string", "null"]
+        role:
+          type: string
+          enum: [admin, support, user]
+        active:
+          type: boolean
+
+    Protocol:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        command:
+          type: string
+        roleRequired:
+          type: string
+          enum: [admin, support, user]
+        confirmationRequired:
+          type: boolean
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - code
+        - name
+        - description
+        - command
+        - roleRequired
+        - confirmationRequired
+        - enabled
+        - createdAt
+
+    ProtocolInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        command:
+          type: string
+          minLength: 1
+        roleRequired:
+          type: string
+          enum: [admin, support, user]
+        confirmationRequired:
+          type: boolean
+        enabled:
+          type: boolean
+      required:
+        - code
+        - name
+        - description
+        - command
+        - roleRequired
+
+    ProtocolUpdate:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        command:
+          type: string
+          minLength: 1
+        roleRequired:
+          type: string
+          enum: [admin, support, user]
+        confirmationRequired:
+          type: boolean
+        enabled:
+          type: boolean
+
+    Log:
+      type: object
+      properties:
+        id:
+          type: integer
+        timestamp:
+          type: string
+          format: date-time
+        callerId:
+          type: ["string", "null"]
+        username:
+          type: ["string", "null"]
+        role:
+          type: ["string", "null"]
+        recognizedText:
+          type: ["string", "null"]
+        protocolCode:
+          type: ["string", "null"]
+        confidenceScore:
+          type: ["number", "null"]
+        result:
+          type: string
+          enum: [success, failed, denied, timeout, cancelled]
+        executedCommand:
+          type: ["string", "null"]
+      required:
+        - id
+        - timestamp
+        - result
+
+    LogInput:
+      type: object
+      properties:
+        callerId:
+          type: ["string", "null"]
+        username:
+          type: ["string", "null"]
+        role:
+          type: ["string", "null"]
+        recognizedText:
+          type: ["string", "null"]
+        protocolCode:
+          type: ["string", "null"]
+        confidenceScore:
+          type: ["number", "null"]
+        result:
+          type: string
+          enum: [success, failed, denied, timeout, cancelled]
+        executedCommand:
+          type: ["string", "null"]
+      required:
+        - result
+
+    LogList:
+      type: object
+      properties:
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Log"
+      required:
+        - total
+        - items

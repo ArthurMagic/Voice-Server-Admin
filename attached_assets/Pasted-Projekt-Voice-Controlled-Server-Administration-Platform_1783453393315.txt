@@ -1,0 +1,426 @@
+Projekt: Voice-Controlled Server Administration Platform
+Ziel
+
+Entwickle ein vollständiges Open-Source-System für Debian 12, das über einen normalen Telefonanruf eine sichere sprachgesteuerte Serververwaltung ermöglicht.
+
+Der Benutzer ruft eine Telefonnummer an.
+
+Asterisk nimmt den Anruf entgegen.
+
+Der Benutzer authentifiziert sich vollständig per Sprache.
+
+Nach erfolgreicher Authentifizierung kann der Benutzer Sprachbefehle bzw. Protokollcodes nennen.
+
+Diese Protokollcodes lösen definierte Aktionen auf dem Server aus.
+
+Das System soll modular, erweiterbar und produktionsreif sein.
+
+Bestehende Infrastruktur
+
+Vorhanden:
+
+Debian 12
+Asterisk
+FritzBox als SIP-Gateway
+SIP-Verbindung funktioniert
+Eingehende Anrufe funktionieren
+Dialplan funktioniert
+YunoHost läuft bereits auf dem Server
+
+Das neue System muss mit dieser Umgebung kompatibel sein.
+
+Grundarchitektur
+
+Telefon
+↓
+FritzBox
+↓
+Asterisk
+↓
+Voice Authentication
+↓
+Speech-to-Text
+↓
+Role-Based Access Control
+↓
+Protocol Engine
+↓
+Server Actions
+
+Hauptfunktionen
+1. Sprachgesteuerte Anmeldung
+
+Keine DTMF-Eingaben.
+
+Keine PIN-Eingabe per Tastatur.
+
+Alles erfolgt per Sprache.
+
+Ablauf:
+
+Anruf annehmen
+Begrüßung
+Benutzer-ID per Sprache
+Passwort oder Passphrase per Sprache
+Authentifizierung
+Zugriff auf Voice Command System
+2. Speech-to-Text
+
+Verwende Whisper als primäre Speech-to-Text-Lösung.
+
+Anforderungen:
+
+Deutsche Sprache
+Hohe Genauigkeit
+Lokale Verarbeitung
+Keine Cloud-Abhängigkeit
+Unterstützung für Zahlen
+Unterstützung für NATO-Alphabet
+3. NATO-Alphabet Parsing
+
+Das System muss NATO-Codes erkennen.
+
+Beispiele:
+
+Alpha → A
+
+Bravo → B
+
+Charlie → C
+
+Delta → D
+
+Echo → E
+
+Foxtrot → F
+
+Golf → G
+
+Hotel → H
+
+India → I
+
+Juliett → J
+
+Kilo → K
+
+Lima → L
+
+Mike → M
+
+November → N
+
+Oscar → O
+
+Papa → P
+
+Quebec → Q
+
+Romeo → R
+
+Sierra → S
+
+Tango → T
+
+Uniform → U
+
+Victor → V
+
+Whiskey → W
+
+X-Ray → X
+
+Yankee → Y
+
+Zulu → Z
+
+4. Zahlen Parsing
+
+Beispiele:
+
+eins null null eins
+
+→ 1001
+
+drei sieben
+
+→ 37
+
+eins zwei drei vier
+
+→ 1234
+
+5. Voice Command System
+
+Nach erfolgreicher Anmeldung:
+
+Das System fragt:
+
+"Bitte nennen Sie einen Protokollcode."
+
+Beispiele:
+
+X-Ray Three Seven
+
+→ X37
+
+Alpha One Two
+
+→ A12
+
+Bravo Nine Nine
+
+→ B99
+
+6. Protocol Engine
+
+Protokolle sind frei definierbare Aktionen.
+
+Jedes Protokoll besitzt:
+
+Code
+Name
+Beschreibung
+Auszuführender Befehl
+Benötigte Rolle
+Aktiv/Inaktiv
+Bestätigung erforderlich
+
+Beispiele:
+
+Protocol X37
+
+Beschreibung:
+Server-Neustart
+
+Befehl:
+reboot
+
+Protocol A12
+
+Beschreibung:
+Docker Stack neu starten
+
+Befehl:
+docker compose restart
+
+Protocol B99
+
+Beschreibung:
+System aktualisieren
+
+Befehl:
+apt update && apt upgrade -y
+
+7. Sicherheitsbestätigung
+
+Bei kritischen Aktionen:
+
+Beispiel:
+
+"Protokoll X37 erkannt."
+
+"Beschreibung: Server-Neustart."
+
+"Bitte bestätigen."
+
+Benutzer antwortet:
+
+Ja
+Nein
+
+Nur bei Bestätigung erfolgt die Ausführung. Bei vulnerablen Protokollen ist auch ein weiterer Sicherheitsbestätigungscode/Verifizierung notwendig
+
+8. Benutzerverwaltung
+
+Verwende SQLite.
+
+Tabelle:
+
+users
+
+Felder:
+
+id
+username
+spoken_user_id
+password_hash
+role
+active
+created_at
+9. Rollen
+
+Mindestens:
+
+admin
+
+support
+
+user
+
+Beispiel:
+
+admin:
+
+alle Protokolle
+
+support:
+
+bestimmte Protokolle
+
+user:
+
+nur Statusabfragen
+10. Protocol Datenbank
+
+Tabelle:
+
+protocols
+
+Felder:
+
+id
+code
+name
+description
+command
+role_required
+confirmation_required
+enabled
+created_at
+11. Logging
+
+Tabelle:
+
+logs
+
+Speichern:
+
+Zeitstempel
+Telefonnummer
+Benutzer
+Rolle
+erkannter Text
+erkannter Protokollcode
+Confidence Score
+Ergebnis
+ausgeführter Befehl
+12. Confidence System
+
+Speech-to-Text Ergebnisse sollen bewertet werden.
+
+Bei geringer Sicherheit:
+
+"Ich habe Sie nicht eindeutig verstanden."
+
+Neue Aufnahme starten.
+
+13. Retry System
+
+Maximal:
+
+3 Loginversuche
+3 Befehlseingaben
+
+Danach:
+
+Anruf beenden
+
+14. Weboberfläche
+
+Wichtig:
+
+Auf dem Server läuft bereits YunoHost.
+
+Lösung bevorzugt als:
+
+eigene YunoHost-App
+
+oder
+
+Docker-Anwendung hinter YunoHost Reverse Proxy
+
+Die Oberfläche soll bieten:
+
+Benutzerverwaltung
+
+Protokollverwaltung
+
+Logs
+
+Rollenverwaltung
+
+Systemstatus
+
+15. YunoHost Integration
+
+Berücksichtige bestehende YunoHost-Installation.
+
+Projekt soll:
+
+YunoHost-kompatibel sein
+Reverse-Proxy-kompatibel sein
+als eigene App installierbar sein
+eigene Domain oder Subdomain unterstützen
+16. Asterisk Integration
+
+Erstelle:
+
+vollständige Dialpläne
+AGI-Skripte
+Whisper-Anbindung
+Audio-Verarbeitung
+Beispielkonfigurationen
+
+Der bestehende Kontext:
+
+from-fritzbox
+
+soll in das Voice-System weiterleiten.
+
+17. Erweiterbarkeit
+
+Neue Protokolle sollen ohne Programmierung hinzugefügt werden können.
+
+Nur über:
+
+Datenbank
+Weboberfläche
+
+Beispiel:
+
+Neues Protokoll anlegen:
+
+Code:
+T55
+
+Beschreibung:
+VPN neu starten
+
+Befehl:
+systemctl restart openvpn
+
+Danach sofort nutzbar.
+
+18. Deployment
+
+Erstelle:
+
+Docker Compose
+Dockerfiles
+Installationsskripte
+Update-Skripte
+Backup-Konzept
+19. Dokumentation
+
+Erzeuge:
+
+Architekturdiagramm
+Installationsanleitung
+YunoHost-Integration
+Datenbankstruktur
+API-Dokumentation
+Troubleshooting Guide
+Endziel
+
+Ein vollständig lauffähiges Voice-Controlled Server Administration System, das über normale Telefonanrufe eine sichere sprachgesteuerte Verwaltung eines Debian-Servers ermöglicht und über Asterisk, Whisper und YunoHost integriert wird.
