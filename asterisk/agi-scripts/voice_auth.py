@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-VoiceAdmin - Voice Authentication AGI Script
-Handles voice-based user authentication via Whisper STT.
+VoiceAdmin – Voice Authentication AGI Script
+Sprachauthentifizierung über Whisper STT.
 
-Usage: voice_auth.py <caller_id>
+Aufruf: voice_auth.py <caller_id>
 
-Sets AGI variables on success:
+AGI-Variablen nach Erfolg:
   AUTH_RESULT = "success" | "failed"
   AUTH_USER   = username
   AUTH_ROLE   = admin | support | user
@@ -14,17 +14,16 @@ Sets AGI variables on success:
 import sys
 import os
 import json
-import hashlib
 import logging
-import sqlite3
+import requests
 from asterisk.agi import AGI  # type: ignore  # pip install pyst2
 from whisper_transcribe import transcribe_audio
 
-# Config
-API_BASE_URL = os.environ.get("VOICEADMIN_API_URL", "http://localhost:3001/api")
-RECORDING_DIR = os.environ.get("VOICEADMIN_RECORDING_DIR", "/tmp/voiceadmin")
-MAX_RETRIES = int(os.environ.get("VOICEADMIN_MAX_AUTH_RETRIES", "3"))
-CONFIDENCE_THRESHOLD = float(os.environ.get("VOICEADMIN_CONFIDENCE_THRESHOLD", "0.6"))
+# ── Konfiguration ──────────────────────────────────────────────────────────────
+API_BASE_URL       = os.environ.get("VOICEADMIN_API_URL",          "http://localhost:3001/api")
+RECORDING_DIR      = os.environ.get("VOICEADMIN_RECORDING_DIR",    "/tmp/voiceadmin")
+MAX_RETRIES        = int(os.environ.get("VOICEADMIN_MAX_AUTH_RETRIES",   "3"))
+CONF_THRESHOLD     = float(os.environ.get("VOICEADMIN_CONFIDENCE_THRESHOLD", "0.6"))
 
 os.makedirs(RECORDING_DIR, exist_ok=True)
 logging.basicConfig(
@@ -33,6 +32,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
 )
 
+# ── NATO-Alphabet (Benutzerkennung) ────────────────────────────────────────────
 NATO_ALPHABET = {
     "alpha": "a", "bravo": "b", "charlie": "c", "delta": "d", "echo": "e",
     "foxtrot": "f", "golf": "g", "hotel": "h", "india": "i", "juliett": "j",
@@ -51,106 +51,124 @@ GERMAN_DIGITS = {
 
 
 def normalize_spoken_id(text: str) -> str:
-    """Convert spoken user ID to normalized form using NATO alphabet and digit words."""
+    """Gesprochene Benutzerkennung in Normalform umwandeln.
+    'Alpha eins' → 'alpha-eins'  (Bindestrich getrennt, wie in der Datenbank gespeichert)
+    """
     words = text.lower().strip().split()
-    result = []
+    parts: list[str] = []
     for word in words:
         if word in NATO_ALPHABET:
-            result.append(NATO_ALPHABET[word])
+            parts.append(NATO_ALPHABET[word])
         elif word in GERMAN_DIGITS:
-            result.append(GERMAN_DIGITS[word])
-        else:
-            result.append(word)
-    return "".join(result)
+            parts.append(GERMAN_DIGITS[word])
+        elif word.strip("-"):
+            parts.append(word)
+    # Benutzer-IDs können sowohl "alpha-one" als auch "alphaone" sein
+    # Zuerst mit Bindestrich versuchen, dann ohne
+    return "-".join(parts)
 
 
-def hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode()).hexdigest()
-
-
-def verify_user(spoken_user_id_raw: str, password_raw: str) -> dict | None:
+def verify_credentials(spoken_user_id_raw: str, passphrase: str) -> dict | None:
     """
-    Verify user credentials against the VoiceAdmin database.
-    Returns user dict on success, None on failure.
-    """
-    import requests
+    Verifiziert Benutzerkennung UND Passphrase gegen die VoiceAdmin-API.
+    Gibt Benutzer-Dict zurück bei Erfolg, None bei Fehler.
 
+    POST /api/auth/verify → { spokenUserId, password }
+    Antwort: { id, username, role, active } oder HTTP 401
+    """
     spoken_id = normalize_spoken_id(spoken_user_id_raw)
-    password_hash = hash_password(password_raw.strip().lower())
+    if not spoken_id:
+        return None
 
-    try:
-        resp = requests.get(f"{API_BASE_URL}/users", timeout=5)
-        resp.raise_for_status()
-        users = resp.json()
-        for user in users:
-            if user.get("spokenUserId", "").lower() == spoken_id and user.get("active"):
-                # In production, compare hashed password stored in DB
-                # This simplified version checks via the API
+    # Variante 1: Bindestrich-Format ("alpha-one")
+    # Variante 2: Zusammengeschrieben ("alphaone") – Fallback
+    for candidate_id in [spoken_id, spoken_id.replace("-", "")]:
+        try:
+            resp = requests.post(
+                f"{API_BASE_URL}/auth/verify",
+                json={"spokenUserId": candidate_id, "password": passphrase.strip().lower()},
+                timeout=5,
+            )
+            if resp.status_code == 200:
+                user = resp.json()
+                logging.info(
+                    "Auth OK: user=%s role=%s spoken_id=%s",
+                    user.get("username"), user.get("role"), candidate_id
+                )
                 return user
-    except Exception as exc:
-        logging.error("API error during user verification: %s", exc)
+        except requests.RequestException as exc:
+            logging.error("API-Fehler bei Authentifizierung (id=%s): %s", candidate_id, exc)
+            return None  # bei Netzwerkfehler abbrechen, nicht weiter versuchen
+
     return None
 
 
-def record_and_transcribe(agi: AGI, prompt_file: str, record_prefix: str) -> tuple[str, float]:
-    """Record audio from caller and transcribe with Whisper. Returns (text, confidence)."""
+def record_and_transcribe(agi: AGI, record_prefix: str) -> tuple[str, float]:
+    """Sprache aufnehmen und mit Whisper transkribieren."""
     record_path = os.path.join(RECORDING_DIR, record_prefix)
     agi.record_file(record_path, "wav", "#", 10000, 0, beep=True, silence=3)
     wav_path = f"{record_path}.wav"
     if not os.path.exists(wav_path):
+        logging.warning("Aufnahme nicht gefunden: %s", wav_path)
         return "", 0.0
     return transcribe_audio(wav_path)
 
 
-def main():
+def main() -> None:
     agi = AGI()
     caller_id = sys.argv[1] if len(sys.argv) > 1 else "unknown"
 
-    agi.verbose(f"VoiceAdmin auth started for caller: {caller_id}")
-    logging.info("Auth started for caller: %s", caller_id)
+    agi.verbose(f"VoiceAdmin Auth gestartet für Anrufer: {caller_id}")
+    logging.info("Auth gestartet: caller=%s", caller_id)
 
     for attempt in range(1, MAX_RETRIES + 1):
-        agi.verbose(f"Auth attempt {attempt}/{MAX_RETRIES}")
+        agi.verbose(f"Auth-Versuch {attempt}/{MAX_RETRIES}")
 
-        # Step 1: Request spoken user ID
+        # ── Schritt 1: Benutzerkennung ─────────────────────────────────────────
         agi.stream_file("voiceadmin/please-state-user-id")
-        user_id_text, user_id_confidence = record_and_transcribe(
-            agi, "voiceadmin/please-state-user-id", f"auth_{caller_id}_{attempt}_userid"
+        user_id_text, user_id_conf = record_and_transcribe(
+            agi, f"auth_{caller_id}_{attempt}_userid"
         )
-        agi.verbose(f"User ID heard: '{user_id_text}' (confidence: {user_id_confidence:.2f})")
+        agi.verbose(f"Benutzerkennung gehört: '{user_id_text}' (conf={user_id_conf:.2f})")
+        logging.info("Benutzerkennung: '%s' (conf=%.2f)", user_id_text, user_id_conf)
 
-        if user_id_confidence < CONFIDENCE_THRESHOLD:
+        if user_id_conf < CONF_THRESHOLD:
             agi.stream_file("voiceadmin/not-understood")
-            continue
+            if attempt < MAX_RETRIES:
+                continue
+            break
 
-        # Step 2: Request password / passphrase
+        # ── Schritt 2: Passphrase ──────────────────────────────────────────────
         agi.stream_file("voiceadmin/please-state-passphrase")
-        password_text, pw_confidence = record_and_transcribe(
-            agi, "voiceadmin/please-state-passphrase", f"auth_{caller_id}_{attempt}_pw"
+        pw_text, pw_conf = record_and_transcribe(
+            agi, f"auth_{caller_id}_{attempt}_pw"
         )
-        agi.verbose(f"Password heard (confidence: {pw_confidence:.2f})")
+        agi.verbose(f"Passphrase gehört (conf={pw_conf:.2f})")
+        logging.info("Passphrase aufgenommen (conf=%.2f)", pw_conf)
 
-        if pw_confidence < CONFIDENCE_THRESHOLD:
+        if pw_conf < CONF_THRESHOLD:
             agi.stream_file("voiceadmin/not-understood")
-            continue
+            if attempt < MAX_RETRIES:
+                continue
+            break
 
-        # Step 3: Verify credentials
-        user = verify_user(user_id_text, password_text)
+        # ── Schritt 3: Credentials prüfen (Kennung + Passphrase) ──────────────
+        user = verify_credentials(user_id_text, pw_text)
         if user:
-            agi.verbose(f"Auth SUCCESS for user: {user['username']}")
-            logging.info("Auth SUCCESS: %s (role=%s)", user["username"], user["role"])
+            agi.verbose(f"Auth ERFOLGREICH: {user['username']} ({user['role']})")
+            logging.info("Auth ERFOLGREICH: user=%s role=%s", user["username"], user["role"])
             agi.set_variable("AUTH_RESULT", "success")
-            agi.set_variable("AUTH_USER", user["username"])
-            agi.set_variable("AUTH_ROLE", user["role"])
+            agi.set_variable("AUTH_USER",   user["username"])
+            agi.set_variable("AUTH_ROLE",   user["role"])
             agi.stream_file("voiceadmin/auth-success")
             return
 
-        agi.verbose("Auth FAILED: invalid credentials")
-        logging.warning("Auth FAILED for caller: %s (attempt %d)", caller_id, attempt)
+        agi.verbose(f"Auth FEHLGESCHLAGEN (Versuch {attempt}/{MAX_RETRIES})")
+        logging.warning("Auth FEHLGESCHLAGEN: caller=%s Versuch=%d", caller_id, attempt)
         agi.stream_file("voiceadmin/invalid-credentials")
 
-    # All retries exhausted
-    logging.warning("Auth EXHAUSTED for caller: %s", caller_id)
+    # Alle Versuche ausgeschöpft
+    logging.warning("Auth ABGEBROCHEN (max. Versuche): caller=%s", caller_id)
     agi.set_variable("AUTH_RESULT", "failed")
     agi.stream_file("voiceadmin/max-retries")
 
